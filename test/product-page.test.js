@@ -152,6 +152,58 @@ describe('where the widget goes', () => {
   });
 });
 
+describe('which elements belong to the main product', () => {
+  it('relabels only the buttons of the first selector that finds any', () => {
+    render(
+      detail(`
+        <div class="add-to-cart">
+          <button class="btn btn-conversion add-to-cart-button" type="submit">Do košíku</button>
+        </div>
+        <button class="btn btn-conversion watchdog" type="button">Hlídat cenu</button>`),
+    );
+
+    applyProductPage([campaign()], 'guid-1', t);
+
+    expect(document.querySelector('.add-to-cart-button')?.textContent).toBe('Předobjednat');
+    expect(document.querySelector('.watchdog')?.textContent).toBe('Hlídat cenu');
+  });
+
+  it('still finds the product when a wrapper around the detail carries a tile marker', () => {
+    render(`<div data-micro-identifier="guid-1">${detail(DISCO_FORM)}</div>`);
+
+    applyProductPage([campaign()], 'guid-1', t);
+
+    expect(document.querySelector('.cfp-bar')).not.toBeNull();
+    expect(document.querySelector('.add-to-cart-button')?.textContent).toBe('Předobjednat');
+  });
+
+  it('skips a related product tile inside the detail', () => {
+    render(
+      detail(`
+        ${DISCO_FORM}
+        <div class="p" data-micro-identifier="guid-2">
+          <button class="btn btn-conversion add-to-cart-button">Do košíku</button>
+        </div>`),
+    );
+
+    applyProductPage([campaign()], 'guid-1', t);
+
+    const [own, related] = document.querySelectorAll('.add-to-cart-button');
+    expect(own?.textContent).toBe('Předobjednat');
+    expect(related?.textContent).toBe('Do košíku');
+  });
+
+  it('leaves the look of the availability label to the template', () => {
+    render(detail(DISCO_FORM));
+
+    applyProductPage([campaign()], 'guid-1', t);
+
+    const label = document.querySelector('.availability-label');
+    expect(label?.textContent).toBe('Předobjednávka');
+    expect(label?.className).toBe('availability-label');
+  });
+});
+
 describe('running again after a Shoptet DOM update', () => {
   it('does not insert a second widget', () => {
     render(detail(DISCO_FORM));
@@ -452,10 +504,77 @@ describe('when the campaign runs out while the page is open', () => {
 
     const label = document.querySelector('.availability-label');
     expect(label?.textContent).toBe('Skladem');
-    expect(label?.classList.contains('cfp-availability')).toBe(false);
     expect(document.querySelector('.cfp-hint')).toBeNull();
     expect(document.querySelector('.cfp-bar')).toBeNull();
     expect(document.querySelector('.p-to-cart-block')).not.toBeNull();
+  });
+
+  it('gives the button its spoken name back', () => {
+    vi.useFakeTimers();
+    render(
+      detail(`
+        <div class="add-to-cart">
+          <button class="add-to-cart-button" aria-label="Do košíku Hrnek">Do košíku</button>
+        </div>`),
+    );
+
+    applyProductPage([ending(60_000)], 'guid-1', t);
+    const button = document.querySelector('.add-to-cart-button');
+    expect(button?.getAttribute('aria-label')).toBe('Předobjednat Hrnek');
+
+    vi.advanceTimersByTime(61_000);
+
+    expect(button?.getAttribute('aria-label')).toBe('Do košíku Hrnek');
+  });
+
+  it('keeps one timer per campaign however often a variant update re-runs it', () => {
+    vi.useFakeTimers();
+    render(detail(DISCO_FORM));
+    const running = ending(60_000);
+
+    applyProductPage([running], 'guid-1', t);
+    const timers = vi.getTimerCount();
+    for (let pass = 0; pass < 5; pass += 1) {
+      const fresh = document.createElement('div');
+      fresh.innerHTML = DISCO_FORM;
+      document.querySelector('.p-detail-inner')?.replaceChildren(fresh);
+      applyProductPage([running], 'guid-1', t);
+    }
+    // A replaced widget's clock stops on its next tick.
+    vi.advanceTimersByTime(1_000);
+
+    expect(vi.getTimerCount()).toBe(timers);
+
+    vi.advanceTimersByTime(61_000);
+
+    expect(document.querySelector('.add-to-cart-button')?.textContent).toBe('Do košíku');
+    expect(document.querySelector('.availability-label')?.textContent).toBe('Skladem');
+    expect(document.querySelector('.cfp-bar')).toBeNull();
+  });
+
+  it('keeps one timer per campaign however often the listing re-renders', () => {
+    vi.useFakeTimers();
+    const running = ending(60_000);
+    const tile = `
+      <div class="p" data-micro-identifier="guid-1">
+        <div class="p-in-in"></div>
+        <div class="availability"><span>Skladem</span></div>
+      </div>`;
+
+    render(tile);
+    applyCatalogue([running], t);
+    const timers = vi.getTimerCount();
+    for (let page = 0; page < 5; page += 1) {
+      render(tile);
+      applyCatalogue([running], t);
+    }
+
+    expect(vi.getTimerCount()).toBe(timers);
+
+    vi.advanceTimersByTime(61_000);
+
+    expect(document.querySelector('.cfp-badge')).toBeNull();
+    expect(document.querySelector('.availability span')?.textContent).toBe('Skladem');
   });
 
   it('does nothing to a campaign with no end date', () => {
@@ -494,6 +613,5 @@ describe('when the campaign runs out while the page is open', () => {
     expect(document.querySelector('.cfp-badge')).toBeNull();
     const availability = document.querySelector('.availability span');
     expect(availability?.textContent).toBe('Skladem (3 ks)');
-    expect(availability?.classList.contains('cfp-availability')).toBe(false);
   });
 });

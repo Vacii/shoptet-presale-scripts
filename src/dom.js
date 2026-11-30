@@ -101,6 +101,32 @@ export function labelOf(node) {
     .trim();
 }
 
+const ORIGINAL_LABEL = 'data-cfp-original-label';
+
+/**
+ * Show our words in an element of the shop, remembering its own in an attribute so
+ * `restoreLabels` can put them back without holding on to the node.
+ *
+ * @param {HTMLElement} node
+ * @param {string} text
+ */
+export function swapLabel(node, text) {
+  if (!node.hasAttribute(ORIGINAL_LABEL)) node.setAttribute(ORIGINAL_LABEL, labelOf(node));
+  setLabel(node, text);
+}
+
+/**
+ * Put back the words `swapLabel` replaced anywhere inside `root`.
+ *
+ * @param {ParentNode} root
+ */
+export function restoreLabels(root) {
+  root.querySelectorAll(`[${ORIGINAL_LABEL}]`).forEach((node) => {
+    setLabel(node, node.getAttribute(ORIGINAL_LABEL) ?? '');
+    node.removeAttribute(ORIGINAL_LABEL);
+  });
+}
+
 /**
  * First element matching any of the selectors, in order of preference.
  *

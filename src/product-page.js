@@ -11,8 +11,8 @@
 
 import { availabilityLabel, conversionButtons, widgetPlacement } from './anchors.js';
 import { buildBar } from './bar.js';
-import { atDeadline, parseInstant } from './countdown.js';
-import { claim, labelOf, setLabel } from './dom.js';
+import { oncePerCampaign, parseInstant } from './countdown.js';
+import { claim, labelOf, restoreLabels, swapLabel } from './dom.js';
 import { installTheme } from './theme.js';
 
 /**
@@ -21,25 +21,9 @@ import { installTheme } from './theme.js';
  * @typedef {ReturnType<import('./i18n.js').translator>} Translate
  */
 
-const ORIGINAL_LABEL = 'data-cfp-original-label';
+const ORIGINAL_NAME = 'data-cfp-original-name';
 
-/**
- * Swap an element's own words for ours, remembering the original for the deadline.
- *
- * @param {HTMLElement} node
- * @param {string} text
- * @param {number | null} ends
- * @param {() => void} [restoreMore] anything else to undo at the deadline
- */
-function relabel(node, text, ends, restoreMore) {
-  node.setAttribute(ORIGINAL_LABEL, labelOf(node));
-  setLabel(node, text);
-  if (ends === null) return;
-  atDeadline(node, ends, () => {
-    setLabel(node, node.getAttribute(ORIGINAL_LABEL) ?? '');
-    restoreMore?.();
-  });
-}
+const atCampaignEnd = oncePerCampaign();
 
 /**
  * Shoptet names its conversion buttons with `aria-label="Do košíku <product>"`, which a
@@ -49,56 +33,50 @@ function relabel(node, text, ends, restoreMore) {
  * @param {HTMLElement} button
  * @param {string} original the visible words before the swap
  * @param {string} text
- * @returns {() => void} puts the original name back
  */
 function relabelName(button, original, text) {
   const name = button.getAttribute('aria-label');
-  if (!name || !original || !name.includes(original)) return () => {};
+  if (!name || !original || !name.includes(original)) return;
+  button.setAttribute(ORIGINAL_NAME, name);
   button.setAttribute('aria-label', name.replace(original, text));
-  return () => button.setAttribute('aria-label', name);
 }
 
 /**
  * Only the button's own words are replaced; the icon most templates put inside it stays.
  * A button without words of its own (Tango's narrow-screen cart icon) is left alone.
  *
- * @param {number | null} ends
  * @param {Translate} t
  */
-function relabelButtons(ends, t) {
+function relabelButtons(t) {
   for (const button of conversionButtons()) {
     const original = labelOf(button);
     if (original === '' || !claim(button, 'cta')) continue;
-    const restoreName = relabelName(button, original, t('preorder'));
-    relabel(button, t('preorder'), ends, restoreName);
+    relabelName(button, original, t('preorder'));
+    swapLabel(button, t('preorder'));
   }
 }
 
 /**
- * @param {number | null} ends
  * @param {Translate} t
  * @param {boolean} showFallbackHint
  */
-function relabelAvailability(ends, t, showFallbackHint) {
+function relabelAvailability(t, showFallbackHint) {
   const label = availabilityLabel();
   if (!label || !claim(label, 'availability')) return;
 
   // The widget carries this explanation when it rendered. Keep a small fallback beside
   // the availability value on a page where it could not be placed, so the product never
   // loses the reason customers can order it now.
-  const hint = showFallbackHint ? document.createElement('span') : null;
-  if (hint) {
+  if (showFallbackHint) {
+    const hint = document.createElement('span');
     hint.className = 'cfp-hint';
     hint.textContent = `${t('presaleInfoLead')} ${t('presaleInfoTail')}`;
     hint.setAttribute('role', 'note');
     label.insertAdjacentElement('afterend', hint);
   }
 
-  label.classList.add('cfp-availability');
-  relabel(label, t('presaleLabel'), ends, () => {
-    label.classList.remove('cfp-availability');
-    hint?.remove();
-  });
+  // Only the words change; the label keeps the template's look.
+  swapLabel(label, t('presaleLabel'));
 }
 
 /**
@@ -108,6 +86,21 @@ function relabelAvailability(ends, t, showFallbackHint) {
  */
 function removeStaleDecorations() {
   document.querySelectorAll('.cfp-bar, .cfp-hint').forEach((node) => node.remove());
+}
+
+/**
+ * The campaign is over: the widget and the note go, and the button and the availability
+ * label get their own words back. Works on whatever is on the page at the deadline, so
+ * nodes Shoptet replaced in the meantime are not kept alive by a timer.
+ */
+function restoreProductPage() {
+  removeStaleDecorations();
+  const scope = document.querySelector('.p-detail') ?? document.body;
+  restoreLabels(scope);
+  scope.querySelectorAll(`[${ORIGINAL_NAME}]`).forEach((button) => {
+    button.setAttribute('aria-label', button.getAttribute(ORIGINAL_NAME) ?? '');
+    button.removeAttribute(ORIGINAL_NAME);
+  });
 }
 
 /**
@@ -145,11 +138,14 @@ export function applyProductPage(campaigns, productGuid, t, theme) {
   installTheme(widgetPlacement()?.node.parentElement ?? document.body, theme);
 
   const barInserted = insertBar(campaign, t);
-  const ends = parseInstant(campaign.endsAt);
-  relabelButtons(ends, t);
+  relabelButtons(t);
   // A variant update can replace only the availability node while the widget stays in
   // place. In that case this run did not insert a widget, but the page already has one,
   // so adding the fallback note would recreate the duplicate removed above.
   const hasBar = document.querySelector('.cfp-bar') !== null;
-  relabelAvailability(ends, t, !barInserted && !hasBar);
+  relabelAvailability(t, !barInserted && !hasBar);
+
+  // One timer per campaign, however many times a variant update re-runs this.
+  const ends = parseInstant(campaign.endsAt);
+  if (ends !== null) atCampaignEnd(campaign, ends, restoreProductPage);
 }

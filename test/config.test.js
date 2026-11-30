@@ -75,6 +75,41 @@ describe('reading the configuration out of the page', () => {
     expect(config?.landing?.blocks).toEqual([{ block: { type: 'sale', text: 'x' } }]);
   });
 
+  it('drops a malformed item inside a block and keeps the block', () => {
+    // A `null` card, picture or question used to throw while rendering and took the
+    // whole landing page down with it.
+    putSnippet({
+      products: [],
+      landing: {
+        urlPath: '/predprodej',
+        blocks: [
+          { block: { type: 'usps', items: [null, { title: 'Rychle' }] } },
+          { block: { type: 'ugc', items: ['x', { kind: 'image', url: 'https://a/b.jpg' }] } },
+          { block: { type: 'faq', items: [{ question: 'Kdy?', answer: 'Brzy' }, 3] } },
+          { block: { type: 'usps', items: 'none' } },
+        ],
+      },
+    });
+
+    const items = load()?.landing?.blocks.map((entry) => entry.block.items);
+
+    expect(items).toEqual([
+      [{ title: 'Rychle' }],
+      [{ kind: 'image', url: 'https://a/b.jpg' }],
+      [{ question: 'Kdy?', answer: 'Brzy' }],
+      [],
+    ]);
+  });
+
+  it('leaves a block without items as it is', () => {
+    putSnippet({
+      products: [],
+      landing: { urlPath: '/predprodej', blocks: [{ block: { type: 'sale', text: 'x' } }] },
+    });
+
+    expect(load()?.landing?.blocks[0]?.block).toEqual({ type: 'sale', text: 'x' });
+  });
+
   it('treats landing blocks that are not a list as none', () => {
     putSnippet({ products: [], landing: { urlPath: '/predprodej', blocks: { type: 'sale' } } });
 

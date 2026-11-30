@@ -417,12 +417,7 @@
   margin-top: 0.375em;
 }
 
-/* --- product availability and catalogue badge ------------------------------ */
-
-.cfp-availability {
-  color: var(--cfp-accent-ink);
-  font-weight: 700;
-}
+/* --- fallback note and catalogue badge ------------------------------------- */
 
 .cfp-hint {
   display: block;

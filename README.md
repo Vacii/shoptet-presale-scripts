@@ -16,18 +16,32 @@ Nothing, unless the inline configuration is present and valid. When it is:
   widget is inserted directly before the shop's own purchase block (`.p-to-cart-block`,
   `.variant-table` or `.add-to-cart`). It shows the deadline as a countdown, why the
   product can be ordered now, the merchant's note, and the discount with its code. The
-  purchase block itself is not moved, restyled or hidden. Inside the shop's markup, only
-  the words of the conversion button ("Předobjednat") and of the availability label
-  ("Předobjednávka") change. Everything is searched for inside `.p-detail`, skipping
-  related-product tiles (`[data-micro-identifier]`).
-- **Product listings** (category, search, homepage, manufacturer): a "Předprodej" badge
-  on the product's tile, and the same word on its availability line.
+  purchase block itself is not moved, restyled or hidden. Everything is searched for
+  inside `.p-detail`, skipping related-product tiles (`[data-micro-identifier]`).
+- **Product listings** (category, search, homepage, manufacturer): a "Předprodej" badge,
+  an element of our own, is inserted at the top of the product's tile.
 - **The landing page**: on the one article whose path matches the configuration, the
   blocks are appended after the merchant's own content, in a container of our own.
 
+Inside the shop's own markup, the complete list of changes is:
+
+- The conversion button's words become "Předobjednat". When its `aria-label` contains
+  the same words (`Do košíku <product>`), they are replaced there too, so a screen reader
+  says what the button shows. Its icon, classes and look stay as they are.
+- The availability label's words become "Předobjednávka" on the detail page and
+  "Předprodej" in a listing. Its classes and look stay the template's.
+- On a detail page where the widget has no place to go, a short note (`.cfp-hint`) is
+  inserted after the availability label, explaining why the product can be ordered.
+- `data-cfp-*` attributes on the elements above: flags that keep a re-run from touching
+  an element twice, and the original words (`data-cfp-original-label`,
+  `data-cfp-original-name`) to restore at the deadline.
+- `--cfp-accent`, `--cfp-accent-ink` and `--cfp-surface` custom properties on `<html>`,
+  read only by our own `cfp-` classes.
+
 At the campaign's deadline everything above is taken down and the original words are put
-back, also on a page that stays open past it. A campaign that has not started yet is not
-shown. All of this re-runs on `ShoptetDOMContentLoaded`, and every step is idempotent.
+back, also on a page that stays open past it. One timer per campaign does this for
+whatever is on the page at that moment. A campaign that has not started yet is not shown.
+All of this re-runs on `ShoptetDOMContentLoaded`, and every step is idempotent.
 
 ## Configuration
 
@@ -44,12 +58,11 @@ so the storefront reads it from the document and never requests anything from
 CustomerFlow. The whole element, landing page included, must fit Shoptet's limit of
 **8 192 characters**. The settings UI rejects a save that would exceed it, so the
 storefront never receives a truncated configuration. `<`, `>` and `&` are escaped as
-`<`, `>` and `&`, so merchant text cannot end the script element early.
+`\u003c`, `\u003e` and `\u0026`, so merchant text cannot end the script element early.
 
 ```jsonc
 {
   "v": 25, // configuration version, bumped on every change
-  "eshopId": 697363,
   "products": [
     {
       "productGuid": "…", // Shoptet product guid
@@ -75,7 +88,8 @@ storefront never receives a truncated configuration. `<`, `>` and `&` are escape
 Only enabled campaigns that have not ended are published, and the landing page only while
 it is published and running. The storefront still checks both dates itself, because a page
 may be cached across either moment. A configuration with `"disabled": true` or
-`"partial": true` renders nothing.
+`"partial": true` renders nothing. Fields not listed here, such as the `eshopId` the API
+adds for its own bookkeeping, are ignored.
 
 ### Landing blocks
 
@@ -101,7 +115,8 @@ it, mapped to the provider's player (`youtube-nocookie.com`) at render time. Vid
 never autoplayed.
 
 A block type this bundle does not know is skipped, so the API can ship a new one first. A
-malformed campaign or block is dropped in `src/config.js` and costs only itself.
+malformed campaign, block, or item inside a block's `items` is dropped in `src/config.js`
+and costs only itself.
 
 ## Art direction
 

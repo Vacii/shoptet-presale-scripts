@@ -65,6 +65,34 @@ export function atDeadline(node, endsAt, run) {
 }
 
 /**
+ * A scheduler that runs something at a campaign's deadline once per campaign, however
+ * many times it is asked.
+ *
+ * Shoptet re-renders listings and variant blocks, and every pass marks fresh nodes. A
+ * timer per node would keep each replaced node in memory until the campaign ends, so the
+ * caller asks per campaign and `run` works on whatever is on the page at that moment.
+ * The campaign objects come from the configuration read once per page, so they are the
+ * same on every pass.
+ *
+ * @returns {(campaign: object, endsAt: number, run: () => void) => void}
+ */
+export function oncePerCampaign() {
+  const scheduled = new WeakSet();
+  return (campaign, endsAt, run) => {
+    if (scheduled.has(campaign) || !Number.isFinite(endsAt)) return;
+    const delay = endsAt - Date.now();
+    if (delay > MAX_TIMEOUT_MS) return;
+
+    scheduled.add(campaign);
+    if (delay <= 0) {
+      run();
+      return;
+    }
+    window.setTimeout(run, delay);
+  };
+}
+
+/**
  * @param {number} milliseconds
  * @returns {Remaining}
  */

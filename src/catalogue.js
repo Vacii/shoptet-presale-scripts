@@ -8,8 +8,8 @@
  * quote broke the selector.
  */
 
-import { atDeadline, parseInstant } from './countdown.js';
-import { claim, el, escapeSelectorValue, labelOf, queryFirst, setLabel } from './dom.js';
+import { oncePerCampaign, parseInstant } from './countdown.js';
+import { claim, el, escapeSelectorValue, queryFirst, restoreLabels, swapLabel } from './dom.js';
 import { installTheme } from './theme.js';
 
 /**
@@ -17,6 +17,8 @@ import { installTheme } from './theme.js';
  * @typedef {import('./config.js').StorefrontTheme} StorefrontTheme
  * @typedef {ReturnType<import('./i18n.js').translator>} Translate
  */
+
+const atCampaignEnd = oncePerCampaign();
 
 const AVAILABILITY_IN_TILE = ['.availability span', '.availability-label', '.availability'];
 
@@ -34,23 +36,15 @@ function tilesFor(guid) {
 
 /**
  * The tile's availability line says "pre-sale" instead. The line often carries a dot or
- * a stock icon alongside the word; `setLabel` replaces the word and leaves the rest.
+ * a stock icon alongside the word; `swapLabel` replaces the word and leaves the rest.
+ * Its look stays the template's.
  *
  * @param {HTMLElement} tile
  * @param {Translate} t
- * @returns {() => void} puts the original words back
  */
 function relabelAvailability(tile, t) {
   const availability = queryFirst(tile, AVAILABILITY_IN_TILE);
-  if (!availability) return () => {};
-
-  const original = labelOf(availability);
-  setLabel(availability, t('presale'));
-  availability.classList.add('cfp-availability');
-  return () => {
-    setLabel(availability, original);
-    availability.classList.remove('cfp-availability');
-  };
+  if (availability) swapLabel(availability, t('presale'));
 }
 
 /**
@@ -76,18 +70,36 @@ function buildBadge(campaign, t) {
 function markTile(tile, campaign, t) {
   if (!claim(tile, 'tile')) return;
 
-  const restoreAvailability = relabelAvailability(tile, t);
+  relabelAvailability(tile, t);
   const badge = buildBadge(campaign, t);
   const target = queryFirst(tile, ['.p-in-in', '.p-in', '.p-detail-inner']) ?? tile;
   target.insertAdjacentElement('afterbegin', badge);
+}
 
-  // A listing left open past the deadline gets its own words back, like the detail page.
-  // The tile stays claimed, so a later update does not mark the finished campaign again.
+/**
+ * A listing left open past the deadline gets its own words back, like the detail page.
+ * The tiles stay claimed, so a later update does not mark the finished campaign again.
+ *
+ * @param {string} guid
+ */
+function unmarkTiles(guid) {
+  for (const tile of tilesFor(guid)) {
+    tile.querySelectorAll('.cfp-badge').forEach((badge) => badge.remove());
+    restoreLabels(tile);
+  }
+}
+
+/**
+ * One timer per campaign, not per tile: filtering and paging replace tiles, and a timer
+ * holding each one would keep it in memory until the deadline.
+ *
+ * @param {PresaleCampaign} campaign
+ */
+function scheduleUnmark(campaign) {
   const ends = parseInstant(campaign.endsAt);
   if (ends === null) return;
-  atDeadline(badge, ends, () => {
-    badge.remove();
-    restoreAvailability();
+  atCampaignEnd(campaign, ends, () => {
+    unmarkTiles(campaign.productGuid);
   });
 }
 
@@ -107,5 +119,6 @@ export function applyCatalogue(campaigns, t, theme) {
       installTheme(tile, theme);
       markTile(tile, campaign, t);
     }
+    scheduleUnmark(campaign);
   }
 }

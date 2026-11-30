@@ -77,6 +77,20 @@ function isLandingEntry(entry) {
 }
 
 /**
+ * A block's list items (USP cards, gallery pictures, questions), keeping only objects.
+ * A block without an `items` field is returned as it is.
+ *
+ * @param {LandingEntry} entry
+ * @returns {LandingEntry}
+ */
+function withValidItems(entry) {
+  const { block } = entry;
+  if (!('items' in block)) return entry;
+  const items = Array.isArray(block.items) ? block.items.filter(isRecord) : [];
+  return { ...entry, block: { ...block, items } };
+}
+
+/**
  * @param {unknown} value
  * @returns {LandingConfig | null}
  */
@@ -84,14 +98,16 @@ function asLanding(value) {
   if (!isRecord(value) || typeof value.urlPath !== 'string' || value.urlPath === '') {
     return null;
   }
-  const blocks = Array.isArray(value.blocks) ? value.blocks.filter(isLandingEntry) : [];
+  const blocks = Array.isArray(value.blocks)
+    ? value.blocks.filter(isLandingEntry).map(withValidItems)
+    : [];
   return { .../** @type {LandingConfig} */ (value), blocks };
 }
 
 /**
  * The one place the payload's shape is checked. A malformed entry is dropped here, so a
- * single `null` campaign or block costs only itself and the rest of the code can rely
- * on what it gets.
+ * single `null` campaign, block or block item costs only itself and the rest of the
+ * code can rely on what it gets.
  *
  * @param {unknown} value
  * @returns {PresaleConfig | null}

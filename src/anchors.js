@@ -49,10 +49,14 @@ const CONVERSION_BUTTONS = [
 
 /**
  * @param {Element} node
+ * @param {Element} scope the product area
  * @returns {boolean}
  */
-function isOwn(node) {
-  return node.closest(TILE) === null;
+function isOwn(node, scope) {
+  // Only tiles inside the product area count. A template that put the attribute on a
+  // wrapper around `.p-detail` would otherwise hide the main product from itself.
+  const tile = node.closest(TILE);
+  return tile === null || tile.contains(scope);
 }
 
 /**
@@ -65,7 +69,8 @@ function ownElements(selectors) {
   const scope = document.querySelector(PRODUCT_SCOPE);
   if (!scope) return [];
   return Array.from(scope.querySelectorAll(selectors.join(','))).filter(
-    /** @returns {node is HTMLElement} */ (node) => node instanceof HTMLElement && isOwn(node),
+    /** @returns {node is HTMLElement} */ (node) =>
+      node instanceof HTMLElement && isOwn(node, scope),
   );
 }
 
@@ -132,11 +137,17 @@ export function availabilityLabel() {
 }
 
 /**
- * All of the product's conversion buttons. Tango renders one for wide and one for narrow
- * screens, and Techno one per variant row.
+ * The product's conversion buttons: every match of the first selector that finds any.
+ * Tango renders one for wide and one for narrow screens, and Techno one per variant row.
+ * Stopping at the first selector keeps other conversion buttons of the template or of
+ * other addons out of it.
  *
  * @returns {HTMLElement[]}
  */
 export function conversionButtons() {
-  return ownElements(CONVERSION_BUTTONS);
+  for (const selector of CONVERSION_BUTTONS) {
+    const found = ownElements([selector]);
+    if (found.length > 0) return found;
+  }
+  return [];
 }
