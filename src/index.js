@@ -9,11 +9,11 @@ import './styles/bar.css';
 import './styles/landing.css';
 
 import { applyCatalogue } from './catalogue.js';
-import { activeCampaigns, activeLanding, load } from './config.js';
+import { activeCampaigns, activeLandings, load } from './config.js';
 import { translator } from './i18n.js';
 import { applyLanding } from './landing.js';
 import { applyProductPage } from './product-page.js';
-import { currentProductGuid, onContentReady, pageType } from './shoptet.js';
+import { currentProductGuid, onContentReady, pageType, salesChannelGuid } from './shoptet.js';
 import { currentPath } from './url.js';
 
 const PRODUCT_PAGE = 'productDetail';
@@ -30,12 +30,15 @@ const LISTING_PAGES = [
  * @param {ReturnType<typeof translator>} t
  */
 function maybeRenderLanding(config, t) {
-  const landing = activeLanding(config);
-  if (landing) onContentReady(() => applyLanding(landing, t, currentPath(), config.theme));
+  const landings = activeLandings(config);
+  if (landings.length === 0) return;
+  onContentReady(() => {
+    for (const landing of landings) applyLanding(landing, t, currentPath(), config.theme);
+  });
 }
 
 function start() {
-  const config = load();
+  const config = load(salesChannelGuid());
   if (!config) return;
 
   const t = translator();

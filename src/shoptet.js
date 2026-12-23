@@ -9,8 +9,14 @@
 /** @type {ReadonlyArray<string>} */
 const SUPPORTED_LANGUAGES = ['cs', 'sk', 'en', 'hu'];
 
-/** @returns {string} */
+/**
+ * Shoptet reports its search results as `article` in the data layer and tells them apart
+ * only by the body class, so that class decides here.
+ *
+ * @returns {string}
+ */
 export function pageType() {
+  if (document.body.classList.contains('type-search')) return 'search';
   const value = getShoptetDataLayer('pageType');
   return typeof value === 'string' ? value : '';
 }
@@ -23,6 +29,17 @@ export function currentProductGuid() {
     if (typeof guid === 'string') return guid;
   }
   return '';
+}
+
+/**
+ * The guid of the sales channel this page belongs to. Every online store of a Multishop
+ * project is a sales channel of its own.
+ *
+ * @returns {string}
+ */
+export function salesChannelGuid() {
+  const value = getShoptetDataLayer('salesChannelGuid');
+  return typeof value === 'string' ? value : '';
 }
 
 /**

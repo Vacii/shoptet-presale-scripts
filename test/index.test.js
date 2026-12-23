@@ -6,13 +6,13 @@ const mocks = vi.hoisted(() => ({
     /** @type {() => import('../src/config.js').PresaleConfig} */ (
       () => ({
         products: [],
-        landing: null,
+        landings: [],
       })
     ),
   ),
-  activeLanding: vi.fn(
-    /** @type {(value: import('../src/config.js').PresaleConfig | null) => import('../src/config.js').LandingConfig | null} */ (
-      (value) => value?.landing ?? null
+  activeLandings: vi.fn(
+    /** @type {(value: import('../src/config.js').PresaleConfig | null) => ReadonlyArray<import('../src/config.js').LandingConfig>} */ (
+      (value) => value?.landings ?? []
     ),
   ),
   applyCatalogue: vi.fn(),
@@ -21,13 +21,14 @@ const mocks = vi.hoisted(() => ({
   currentProductGuid: vi.fn(() => 'product-1'),
   onContentReady: vi.fn((handler) => handler()),
   pageType: vi.fn(),
+  salesChannelGuid: vi.fn(() => 'guid-cz'),
   applyProductPage: vi.fn(),
   currentPath: vi.fn(() => '/'),
 }));
 
 vi.mock('../src/config.js', () => ({
   activeCampaigns: mocks.activeCampaigns,
-  activeLanding: mocks.activeLanding,
+  activeLandings: mocks.activeLandings,
   load: mocks.load,
 }));
 vi.mock('../src/catalogue.js', () => ({ applyCatalogue: mocks.applyCatalogue }));
@@ -38,14 +39,15 @@ vi.mock('../src/shoptet.js', () => ({
   currentProductGuid: mocks.currentProductGuid,
   onContentReady: mocks.onContentReady,
   pageType: mocks.pageType,
+  salesChannelGuid: mocks.salesChannelGuid,
 }));
 vi.mock('../src/url.js', () => ({ currentPath: mocks.currentPath }));
 
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
-  mocks.load.mockReturnValue({ products: [], landing: null });
-  mocks.activeLanding.mockReturnValue(null);
+  mocks.load.mockReturnValue({ products: [], landings: [] });
+  mocks.activeLandings.mockReturnValue([]);
 });
 
 afterEach(() => {
@@ -61,24 +63,26 @@ describe('the storefront entry point', () => {
 
       await import('../src/index.js');
 
-      expect(mocks.load).toHaveBeenCalledOnce();
+      expect(mocks.load).toHaveBeenCalledExactlyOnceWith('guid-cz');
       expect(mocks.applyLanding).not.toHaveBeenCalled();
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
 
-  it('renders the inline landing config on its configured article path', async () => {
+  it('offers every landing page of the store to the article', async () => {
     const landing = { urlPath: '/predprodej', blocks: [{ block: { type: 'sale' } }] };
-    const config = { products: [], landing, theme: { accentColor: '#123456' } };
+    const second = { urlPath: '/vanoce', blocks: [{ block: { type: 'sale' } }] };
+    const config = { products: [], landings: [landing, second], theme: { accentColor: '#123456' } };
     mocks.pageType.mockReturnValue('article');
     mocks.currentPath.mockReturnValue('/predprodej');
     mocks.load.mockReturnValue(config);
-    mocks.activeLanding.mockImplementation((value) => value?.landing ?? null);
+    mocks.activeLandings.mockImplementation((value) => value?.landings ?? []);
     const fetchMock = vi.spyOn(globalThis, 'fetch');
 
     await import('../src/index.js');
 
-    expect(mocks.activeLanding).toHaveBeenCalledWith(config);
+    expect(mocks.activeLandings).toHaveBeenCalledWith(config);
+    expect(mocks.applyLanding.mock.calls.map(([page]) => page)).toEqual([landing, second]);
     expect(mocks.applyLanding).toHaveBeenCalledWith(
       landing,
       expect.any(Function),
