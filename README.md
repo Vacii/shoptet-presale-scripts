@@ -1,7 +1,7 @@
 # CustomerFlow Předprodej: storefront
 
 The code that runs in the merchant's shop. It shows a pre-sale campaign on the product
-detail page and in product listings, and builds the optional pre-sale landing page from
+detail page and in product listings, and builds the optional pre-sale landing pages from
 blocks the merchant set up in the addon's settings.
 
 This repository is a mirror. The source of truth is `packages/storefront` in the
@@ -20,8 +20,11 @@ Nothing, unless the inline configuration is present and valid. When it is:
   inside `.p-detail`, skipping related-product tiles (`[data-micro-identifier]`).
 - **Product listings** (category, search, homepage, manufacturer): a "Předprodej" badge,
   an element of our own, is inserted at the top of the product's tile.
-- **The landing page**: on the one article whose path matches the configuration, the
-  blocks are appended after the merchant's own content, in a container of our own.
+- **The landing pages**: on an article whose path matches one of them, its blocks are
+  appended after the merchant's own content, in a container of our own.
+
+In a Multishop project each online store shows only the campaigns and pages that belong to
+it, decided by `salesChannelGuid` from `getShoptetDataLayer`.
 
 Inside the shop's own markup, the complete list of changes is:
 
@@ -55,7 +58,7 @@ API (`POST /api/template-include`, location `common-header`) as
 ```
 
 so the storefront reads it from the document and never requests anything from
-CustomerFlow. The whole element, landing page included, must fit Shoptet's limit of
+CustomerFlow. The whole element, landing pages included, must fit Shoptet's limit of
 **8 192 characters**. The settings UI rejects a save that would exceed it, so the
 storefront never receives a truncated configuration. `<`, `>` and `&` are escaped as
 `\u003c`, `\u003e` and `\u0026`, so merchant text cannot end the script element early.
@@ -73,6 +76,7 @@ storefront never receives a truncated configuration. `<`, `>` and `&` are escape
       "discountCode": "PREDPRODEJ20", // or null
       "discountPercent": 20, // 1–99, or null
       "inStock": false, // from the Shoptet API; true means no pre-sale UI
+      "salesChannels": ["…"], // stores it is limited to; left out: every store
     },
   ],
   "landing": {
@@ -80,13 +84,20 @@ storefront never receives a truncated configuration. `<`, `>` and `&` are escape
     "title": "Jarní kolekce", // names the landmark, or null
     "endsAt": null, // after this the blocks are taken down
     "blocks": [{ "block": { "type": "sale", "text": "Sleva na předobjednávky", "percent": 10 } }],
+    "salesChannels": ["…"], // as above
   },
+  "moreLandings": [], // further pages of the same shape; left out when there are none
   "theme": { "accentColor": "#1b6ef3" }, // or null: the shop's conversion colour is used
 }
 ```
 
-Only enabled campaigns that have not ended are published, and the landing page only while
-it is published and running. The storefront still checks both dates itself, because a page
+The snippet exists once per project, so every online store gets the same one. An entry with
+`salesChannels` is dropped on a page whose sales channel is not in the list, and also when
+the page reports no sales channel. The API guarantees that one store never gets two
+campaigns for one product or two pages on one path.
+
+Only enabled campaigns that have not ended are published, and landing pages only while they
+are published and running. The storefront still checks both dates itself, because a page
 may be cached across either moment. A configuration with `"disabled": true` or
 `"partial": true` renders nothing. Fields not listed here, such as the `eshopId` the API
 adds for its own bookkeeping, are ignored.
